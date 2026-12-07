@@ -5,6 +5,7 @@ requires-python = ">=3.12,<3.15"
 dependencies = [
     "utils",
     "env",
+    "httpx>=0.27",
     "mistralai>=3.6.0",
     # Temporary cap: generated-app e2e passing on mistralai-workflows 4.0.0 lifts it (WFL-3818).
     "mistralai-workflows[mistralai]>=3.17.1,<4.0.0",
@@ -23,3 +24,7 @@ module-name = "worker"
 utils = { workspace = true }
 env = { workspace = true }
 
+
+[tool.ruff.lint.per-file-ignores]
+# `import mistralai.workflows as workflows` is the SDK's canonical import style.
+"src/worker/workflows/*.py" = ["PLR0402"]
