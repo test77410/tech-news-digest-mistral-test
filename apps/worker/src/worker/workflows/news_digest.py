@@ -365,8 +365,8 @@ async def send_email(
     """Send the digest to Gmail over SMTP with the MP3 briefing attached."""
     import smtplib
 
-    sender = os.environ.get("GMAIL_ADDRESS", "")
-    password = os.environ.get("GMAIL_APP_PASSWORD", "")
+    sender = os.environ.get("GMAIL_ADDRESS") or os.environ.get("gmail_address") or ""
+    password = os.environ.get("GMAIL_APP_PASSWORD") or os.environ.get("gmail_app_password") or ""
     to = recipient or sender
     if not sender or not password or not to:
         raise workflows.WorkflowError(
