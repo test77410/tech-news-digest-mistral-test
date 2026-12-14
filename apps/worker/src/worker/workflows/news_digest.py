@@ -388,9 +388,31 @@ async def send_email(
     )
 
     def _smtp_send() -> None:
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as smtp:
-            smtp.login(sender, password)
-            smtp.send_message(message)
+        import ssl
+
+        attempts: list[tuple[str, int, bool]] = [
+            ("smtp.gmail.com", 465, True),
+            ("smtp.gmail.com", 587, False),
+        ]
+        last_error: Exception | None = None
+        for host, port, use_ssl in attempts:
+            try:
+                if use_ssl:
+                    smtp = smtplib.SMTP_SSL(host, port, timeout=30)
+                else:
+                    smtp = smtplib.SMTP(host, port, timeout=30)
+                    smtp.ehlo()
+                    smtp.starttls(context=ssl.create_default_context())
+                    smtp.ehlo()
+                with smtp:
+                    smtp.login(sender, password)
+                    smtp.send_message(message)
+                return
+            except (smtplib.SMTPException, OSError) as exc:
+                last_error = exc
+        raise workflows.WorkflowError(
+            f"Could not send via Gmail SMTP (tried ports 465 and 587): {last_error}"
+        )
 
     await asyncio.to_thread(_smtp_send)
     return to
