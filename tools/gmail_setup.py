@@ -23,6 +23,7 @@ then bind them (plus the existing gmail_address) to the deployment.
 """
 
 import json
+import urllib.error
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -79,8 +80,23 @@ data = urllib.parse.urlencode(
         "redirect_uri": REDIRECT_URI,
     }
 ).encode()
-with urllib.request.urlopen("https://oauth2.googleapis.com/token", data=data) as resp:
-    tokens = json.load(resp)
+try:
+    with urllib.request.urlopen(
+        "https://oauth2.googleapis.com/token", data=data
+    ) as resp:
+        tokens = json.load(resp)
+except urllib.error.HTTPError as exc:
+    body = exc.read().decode()
+    print(f"\nFAILED (HTTP {exc.code}): {body}")
+    print()
+    print("Checklist:")
+    print("  - 'invalid_client': the Client secret you pasted is wrong for this")
+    print("    Client ID. Copy it again from Google Cloud Console > APIs & Services")
+    print("> Credentials > your OAuth client (the whole GOCSPX-... string).")
+    print("  - If you clicked 'Reset secret' earlier, the OLD secret no longer")
+    print("    works: only the newest one shown in the console is valid.")
+    print("  - Then run this script again.")
+    raise SystemExit(1)
 
 refresh = tokens.get("refresh_token")
 if not refresh:
