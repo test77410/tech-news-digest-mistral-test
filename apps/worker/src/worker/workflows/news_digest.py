@@ -148,6 +148,7 @@ class DigestResult(BaseModel):
 async def fetch_news(hours_back: int, min_items: int) -> list[NewsItem]:
     """Pull tech and crypto stories from RSS feeds, Google News (Reuters) and Hacker News."""
     import time
+
     import httpx
 
     cutoff = time.time() - hours_back * 3600
