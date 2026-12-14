@@ -19,7 +19,6 @@ from email.message import EmailMessage
 from typing import Literal
 from urllib.parse import urlparse
 
-import httpx
 import mistralai.workflows as workflows
 from pydantic import BaseModel, Field
 
@@ -149,6 +148,7 @@ class DigestResult(BaseModel):
 async def fetch_news(hours_back: int, min_items: int) -> list[NewsItem]:
     """Pull tech and crypto stories from RSS feeds, Google News (Reuters) and Hacker News."""
     import time
+    import httpx
 
     cutoff = time.time() - hours_back * 3600
     items: dict[str, NewsItem] = {}
