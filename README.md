@@ -18,18 +18,30 @@ trigger a run when you want a digest.
 3. `write_podcast_script` — a ~90-second presenter script for the headlines.
 4. `render_audio` — Voxtral TTS (`voxtral-mini-tts-3-0`, female British English
    preset voice by default) renders the script to MP3.
-5. `send_email` — the HTML digest plus the MP3 briefing are sent to Gmail over
-   SMTP with an app password.
+5. `send_email` — the HTML digest plus the MP3 briefing are sent via the
+   Gmail API over HTTPS (raw SMTP is blocked on managed workers).
 
 ## Gmail setup (one time)
 
-1. In your Google account, enable 2-Step Verification and create an
-   **App password** (Google Account → Security → App passwords).
-2. In Mistral Studio → Secrets, create two workspace secrets:
+The workflow sends mail through the Gmail API using OAuth2 (a refresh token
+exchanged for short-lived access tokens at send time).
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a
+   project, **enable the Gmail API**, configure the **OAuth consent screen**
+   (External, add your own address as test user) and create an **OAuth client
+   ID** of type **Desktop app**.
+2. On your machine, run `python3 tools/gmail_setup.py` (see
+   `tools/test_gmail_secrets.py` to verify the values) — it prints:
+   - Client ID
+   - Client secret
+   - Refresh token
+3. In Mistral Studio → Secrets, create workspace secrets:
    - `gmail_address` — your Gmail address (used as sender and recipient)
-   - `gmail_app_password` — the 16-character app password
-3. Bind both secrets to the deployment (the deploy step below maps them to the
-   `GMAIL_ADDRESS` and `GMAIL_APP_PASSWORD` environment variables).
+   - `gmail_client_id` — the OAuth client ID
+   - `gmail_client_secret` — the OAuth client secret
+   - `gmail_refresh_token` — the refresh token from the setup script
+4. Bind all four secrets to the deployment (the code also accepts lowercase
+   env var names, which is what the console uses by default).
 
 ## Deploy
 
@@ -40,10 +52,12 @@ mistral apps deploy
 This builds the pushed commit on Mistral Cloud and starts the worker as a
 managed deployment named `tech-news-digest-worker`. The deployment must bind:
 
-| Workspace secret     | Env var              |
-| -------------------- | -------------------- |
-| `gmail_address`      | `GMAIL_ADDRESS`      |
-| `gmail_app_password` | `GMAIL_APP_PASSWORD` |
+| Workspace secret         | Env var                |
+| ------------------------ | ---------------------- |
+| `gmail_address`          | `GMAIL_ADDRESS`        |
+| `gmail_client_id`        | `GMAIL_CLIENT_ID`      |
+| `gmail_client_secret`    | `GMAIL_CLIENT_SECRET`  |
+| `gmail_refresh_token`    | `GMAIL_REFRESH_TOKEN`  |
 
 ## Run (one-shot)
 
