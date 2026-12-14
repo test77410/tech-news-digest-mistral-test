@@ -356,22 +356,39 @@ async def render_audio(script: str, voice_id: str) -> str:
     return base64.b64encode(base64.b64decode(response.audio_data)).decode()
 
 
+def _env(*names: str) -> str:
+    """Return the first non-empty env var among *names* (handles casing of secret bindings)."""
+    for name in names:
+        value = os.environ.get(name)
+        if value:
+            return value
+    return ""
+
+
 @workflows.activity(
     start_to_close_timeout=timedelta(minutes=3), retry_policy_max_attempts=2
 )
 async def send_email(
     subject: str, html: str, audio_b64: str, recipient: str | None
 ) -> str:
-    """Send the digest to Gmail over SMTP with the MP3 briefing attached."""
-    import smtplib
+    """Send the digest to Gmail via the Gmail API, with the MP3 briefing attached."""
+    import httpx
 
-    sender = os.environ.get("GMAIL_ADDRESS") or os.environ.get("gmail_address") or ""
-    password = os.environ.get("GMAIL_APP_PASSWORD") or os.environ.get("gmail_app_password") or ""
+    sender = _env("GMAIL_ADDRESS", "gmail_address")
+    client_id = _env("GMAIL_CLIENT_ID", "gmail_client_id")
+    client_secret = _env("GMAIL_CLIENT_SECRET", "gmail_client_secret")
+    refresh_token = _env("GMAIL_REFRESH_TOKEN", "gmail_refresh_token")
     to = recipient or sender
-    if not sender or not password or not to:
+    if not sender or not to:
         raise workflows.WorkflowError(
-            "Gmail is not configured: bind the workspace secrets "
-            "gmail_address and gmail_app_password to this deployment."
+            "Gmail is not configured: bind the workspace secret gmail_address "
+            "to this deployment."
+        )
+    if not (client_id and client_secret and refresh_token):
+        raise workflows.WorkflowError(
+            "Gmail API is not configured: bind the workspace secrets "
+            "gmail_client_id, gmail_client_secret and gmail_refresh_token "
+            "to this deployment (tools/gmail_setup.py obtains the refresh token)."
         )
 
     message = EmailMessage()
@@ -386,35 +403,34 @@ async def send_email(
         subtype="mpeg",
         filename="tech-digest-briefing.mp3",
     )
+    raw = base64.urlsafe_b64encode(message.as_bytes()).decode()
 
-    def _smtp_send() -> None:
-        import ssl
-
-        attempts: list[tuple[str, int, bool]] = [
-            ("smtp.gmail.com", 465, True),
-            ("smtp.gmail.com", 587, False),
-        ]
-        last_error: Exception | None = None
-        for host, port, use_ssl in attempts:
-            try:
-                if use_ssl:
-                    smtp = smtplib.SMTP_SSL(host, port, timeout=30)
-                else:
-                    smtp = smtplib.SMTP(host, port, timeout=30)
-                    smtp.ehlo()
-                    smtp.starttls(context=ssl.create_default_context())
-                    smtp.ehlo()
-                with smtp:
-                    smtp.login(sender, password)
-                    smtp.send_message(message)
-                return
-            except (smtplib.SMTPException, OSError) as exc:
-                last_error = exc
-        raise workflows.WorkflowError(
-            f"Could not send via Gmail SMTP (tried ports 465 and 587): {last_error}"
+    async with httpx.AsyncClient(timeout=30) as client:
+        token_response = await client.post(
+            "https://oauth2.googleapis.com/token",
+            data={
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "refresh_token": refresh_token,
+                "grant_type": "refresh_token",
+            },
         )
+        if token_response.status_code != 200:
+            raise workflows.WorkflowError(
+                f"Gmail token refresh failed ({token_response.status_code}): {token_response.text[:300]}"
+            )
+        access_token = token_response.json()["access_token"]
 
-    await asyncio.to_thread(_smtp_send)
+        send_response = await client.post(
+            "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+            headers={"Authorization": f"Bearer {access_token}"},
+            json={"raw": raw},
+            timeout=60,
+        )
+    if send_response.status_code != 200:
+        raise workflows.WorkflowError(
+            f"Gmail send failed ({send_response.status_code}): {send_response.text[:300]}"
+        )
     return to
 
 
