@@ -376,7 +376,9 @@ async def send_email(
 
     sender = _env("GMAIL_ADDRESS", "gmail_address")
     client_id = _env("GMAIL_CLIENT_ID", "gmail_client_id")
-    client_secret = _env("GMAIL_CLIENT_SECRET", "gmail_client_secret")
+    client_secret = _env(
+        "GMAIL_CLIENT_SECRET", "gmail_client_secret", "gmail_client_secret_2"
+    )
     refresh_token = _env("GMAIL_REFRESH_TOKEN", "gmail_refresh_token")
     to = recipient or sender
     if not sender or not to:
