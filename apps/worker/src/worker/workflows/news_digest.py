@@ -377,9 +377,14 @@ async def send_email(
     sender = _env("GMAIL_ADDRESS", "gmail_address")
     client_id = _env("GMAIL_CLIENT_ID", "gmail_client_id")
     client_secret = _env(
-        "GMAIL_CLIENT_SECRET", "gmail_client_secret", "gmail_client_secret_2"
+        "GMAIL_CLIENT_SECRET",
+        "gmail_client_secret",
+        "gmail_client_secret_2",
+        "gmail_client_secret_3",
     )
-    refresh_token = _env("GMAIL_REFRESH_TOKEN", "gmail_refresh_token")
+    refresh_token = _env(
+        "GMAIL_REFRESH_TOKEN", "gmail_refresh_token", "gmail_refresh_token_2"
+    )
     to = recipient or sender
     if not sender or not to:
         raise workflows.WorkflowError(
